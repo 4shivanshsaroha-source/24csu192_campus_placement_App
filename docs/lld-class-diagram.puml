@@ -1,0 +1,224 @@
+@startuml CareerConnect AI — Low-Level Design
+
+skinparam classAttributeIconSize 0
+skinparam classFontSize 12
+skinparam packageStyle rectangle
+
+package "domain.entity" {
+  class Student {
+    - id: String
+    - name: String
+    - email: String
+    - programme: String
+    - graduationYear: int
+    - cgpa: double
+    - activeBacklogs: int
+    - skills: Set<String>
+    + updateProfile(...): void
+  }
+
+  class Company {
+    - id: String
+    - name: String
+    - sector: String
+    - description: String
+    + updateDetails(...): void
+  }
+
+  class PlacementDrive {
+    - id: String
+    - companyId: String
+    - role: String
+    - location: String
+    - packageAmount: double
+    - deadline: LocalDate
+    - requiredSkills: Set<String>
+    - status: DriveStatus
+    - minCgpa: double
+    - maxBacklogs: int
+    - allowedProgrammes: Set<String>
+    - minGraduationYear: int
+    + close(): void
+    + updateDriveDetails(...): void
+  }
+
+  class Application {
+    - id: String
+    - studentId: String
+    - driveId: String
+    - status: ApplicationStatus
+    - submittedAt: Instant
+    + setStatus(ApplicationStatus): void
+  }
+}
+
+package "domain.valueobject" {
+  class EligibilityResult <<immutable>> {
+    - eligible: boolean
+    - reasons: List<String>
+    + {static} eligible(): EligibilityResult
+    + {static} ineligible(reasons): EligibilityResult
+  }
+}
+
+package "domain.enums" {
+  enum ApplicationStatus {
+    SUBMITTED
+    UNDER_REVIEW
+    SHORTLISTED
+    SELECTED
+    REJECTED
+    WITHDRAWN
+  }
+
+  enum DriveStatus {
+    OPEN
+    CLOSED
+  }
+}
+
+package "policy" {
+  interface EligibilityPolicy <<Strategy>> {
+    + evaluate(Student, PlacementDrive): EligibilityResult
+  }
+
+  class CompositeEligibilityPolicy implements EligibilityPolicy {
+    ' Checks: CGPA, backlogs, programme, grad year, skills
+    + evaluate(Student, PlacementDrive): EligibilityResult
+  }
+}
+
+package "chat" {
+  interface ChatClient <<Adapter boundary>> {
+    + generateResponse(List<ChatMessage>): String
+  }
+
+  class OllamaChatClient implements ChatClient {
+    - chatModel: OllamaChatModel  ' Spring AI type — private only
+    + generateResponse(List<ChatMessage>): String
+  }
+
+  class ChatMessage <<record>> {
+    + role: String
+    + content: String
+  }
+}
+
+package "repository" {
+  interface StudentRepository {
+    + save(Student): Student
+    + findById(id): Optional<Student>
+    + existsByEmail(email): boolean
+    ...
+  }
+
+  interface CompanyRepository {
+    + save(Company): Company
+    + findById(id): Optional<Company>
+    ...
+  }
+
+  interface DriveRepository {
+    + save(PlacementDrive): PlacementDrive
+    + findAll(): List<PlacementDrive>
+    ...
+  }
+
+  interface ApplicationRepository {
+    + save(Application): Application
+    + existsByStudentIdAndDriveId(...): boolean
+    ...
+  }
+
+  package "repository.impl" {
+    class InMemoryStudentRepository implements StudentRepository
+    class InMemoryCompanyRepository implements CompanyRepository
+    class InMemoryDriveRepository implements DriveRepository
+    class InMemoryApplicationRepository implements ApplicationRepository
+  }
+}
+
+package "service" {
+  class StudentService {
+    + createStudent(...): Student
+    + getStudent(id): Student
+    + updateStudent(...): Student
+  }
+
+  class CompanyService {
+    + createCompany(...): Company
+    + getCompany(id): Company
+  }
+
+  class DriveService {
+    + createDrive(...): PlacementDrive
+    + getDrive(id): PlacementDrive
+    + listDrives(...): List<PlacementDrive>
+  }
+
+  class ApplicationService {
+    + submitApplication(studentId, driveId): Application
+    + updateStatus(appId, status): Application
+    + checkEligibility(studentId, driveId): EligibilityResult
+    + getApplicationsForStudent(studentId): List<Application>
+  }
+
+  class CareerAssistantService {
+    + answerFaq(question): String
+    + explainEligibility(studentId, driveId): String
+    + preparationGuidance(studentId, driveId): String
+    + summarizeProfile(studentId): String
+  }
+}
+
+package "controller" {
+  class StudentController
+  class CompanyController
+  class DriveController
+  class ApplicationController
+  class ChatController
+}
+
+package "exception" {
+  class GlobalExceptionHandler <<@RestControllerAdvice>>
+  class ResourceNotFoundException
+  class DuplicateApplicationException
+  class InvalidStateTransitionException
+  class ChatServiceUnavailableException
+}
+
+package "config" {
+  class OllamaProperties <<@ConfigurationProperties("ollama")>> {
+    + baseUrl: String
+    + model: String
+    + connectTimeoutSeconds: int
+    + readTimeoutSeconds: int
+  }
+}
+
+' Service dependencies
+StudentService --> StudentRepository
+CompanyService --> CompanyRepository
+DriveService --> DriveRepository
+DriveService --> CompanyRepository
+ApplicationService --> ApplicationRepository
+ApplicationService --> StudentRepository
+ApplicationService --> DriveRepository
+ApplicationService --> EligibilityPolicy
+CareerAssistantService --> ChatClient
+CareerAssistantService --> StudentRepository
+CareerAssistantService --> DriveRepository
+CareerAssistantService --> EligibilityPolicy
+
+' Controller -> Service wiring
+StudentController --> StudentService
+CompanyController --> CompanyService
+DriveController --> DriveService
+DriveController --> ApplicationService
+ApplicationController --> ApplicationService
+ChatController --> CareerAssistantService
+
+' Adapter wiring
+OllamaChatClient --> OllamaProperties
+
+@enduml

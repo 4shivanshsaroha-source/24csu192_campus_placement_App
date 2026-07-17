@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CareerConnect AI — Advisory Chatbot</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #0f0f1a;
+            --bg-secondary: #1a1a2e;
+            --bg-card: #16213e;
+            --bg-input: #1a1a2e;
+            --accent: #6c63ff;
+            --accent-hover: #5a52d5;
+            --accent-glow: rgba(108, 99, 255, 0.3);
+            --text-primary: #e8e8f0;
+            --text-secondary: #9898b0;
+            --text-muted: #6a6a85;
+            --border: #2a2a45;
+            --success: #4ade80;
+            --warning: #fbbf24;
+            --error: #f87171;
+            --msg-user: #1e1e3a;
+            --msg-bot: #0d1b2a;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ---- Header ---- */
+        .header {
+            background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-card) 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        .header-icon {
+            width: 42px; height: 42px;
+            background: linear-gradient(135deg, var(--accent), #a78bfa);
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px;
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+        .header-text h1 {
+            font-size: 18px; font-weight: 700;
+            background: linear-gradient(90deg, #e8e8f0, #a78bfa);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .header-text p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .status-badge {
+            margin-left: auto;
+            display: flex; align-items: center; gap: 6px;
+            font-size: 12px; color: var(--success);
+            background: rgba(74,222,128,0.1);
+            padding: 5px 12px; border-radius: 20px;
+            border: 1px solid rgba(74,222,128,0.2);
+        }
+        .status-dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(74,222,128,0.4); }
+            50% { opacity: .7; box-shadow: 0 0 0 6px rgba(74,222,128,0); }
+        }
+
+        /* ---- Setup Panel ---- */
+        .setup-panel {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 14px 24px;
+            display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+        }
+        .field { display: flex; flex-direction: column; gap: 4px; }
+        .field label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; }
+        .field input, .field select {
+            background: var(--bg-input); color: var(--text-primary);
+            border: 1px solid var(--border); border-radius: 8px;
+            padding: 8px 12px; font-size: 13px; font-family: inherit;
+            transition: border-color .2s;
+        }
+        .field input:focus, .field select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .field input { width: 260px; }
+        .btn-seed {
+            background: linear-gradient(135deg, var(--accent), #a78bfa);
+            color: #fff; border: none; border-radius: 8px;
+            padding: 8px 18px; font-size: 13px; font-weight: 600;
+            cursor: pointer; transition: transform .15s, box-shadow .15s;
+            font-family: inherit;
+        }
+        .btn-seed:hover { transform: translateY(-1px); box-shadow: 0 4px 15px var(--accent-glow); }
+        .btn-seed:active { transform: scale(.97); }
+        .seed-status { font-size: 12px; color: var(--text-muted); align-self: center; }
+
+        /* ---- Chat Area ---- */
+        .chat-area {
+            flex: 1; overflow-y: auto; padding: 24px;
+            display: flex; flex-direction: column; gap: 16px;
+            scroll-behavior: smooth;
+        }
+        .message {
+            max-width: 75%; padding: 14px 18px; border-radius: 16px;
+            font-size: 14px; line-height: 1.6;
+            animation: fadeIn .3s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .message.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, var(--accent), #a78bfa);
+            color: #fff; border-bottom-right-radius: 4px;
+        }
+        .message.bot {
+            align-self: flex-start;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+        .message.bot .meta {
+            display: flex; align-items: center; gap: 8px;
+            margin-top: 10px; padding-top: 8px;
+            border-top: 1px solid var(--border);
+            font-size: 11px; color: var(--text-muted);
+        }
+        .message.bot .meta .badge {
+            background: rgba(108,99,255,0.15); color: var(--accent);
+            padding: 2px 8px; border-radius: 10px; font-weight: 600;
+        }
+        .message.error {
+            align-self: flex-start;
+            background: rgba(248,113,113,0.1);
+            border: 1px solid rgba(248,113,113,0.3);
+            color: var(--error);
+        }
+        .typing-indicator {
+            align-self: flex-start;
+            background: var(--bg-card); border: 1px solid var(--border);
+            padding: 14px 20px; border-radius: 16px;
+            display: flex; gap: 5px;
+        }
+        .typing-indicator span {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--text-muted);
+            animation: bounce 1.4s infinite both;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: .16s; }
+        .typing-indicator span:nth-child(3) { animation-delay: .32s; }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* ---- Quick Actions ---- */
+        .quick-actions {
+            padding: 8px 24px; display: flex; gap: 8px; flex-wrap: wrap;
+        }
+        .quick-btn {
+            background: var(--bg-card); color: var(--text-secondary);
+            border: 1px solid var(--border); border-radius: 20px;
+            padding: 7px 14px; font-size: 12px; cursor: pointer;
+            transition: all .2s; font-family: inherit;
+        }
+        .quick-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(108,99,255,0.08); }
+
+        /* ---- Input Bar ---- */
+        .input-bar {
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border);
+            padding: 16px 24px; display: flex; gap: 10px;
+        }
+        .input-bar input {
+            flex: 1; background: var(--bg-input); color: var(--text-primary);
+            border: 1px solid var(--border); border-radius: 12px;
+            padding: 12px 16px; font-size: 14px; font-family: inherit;
+            transition: border-color .2s;
+        }
+        .input-bar input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .input-bar input::placeholder { color: var(--text-muted); }
+        .btn-send {
+            background: linear-gradient(135deg, var(--accent), #a78bfa);
+            color: #fff; border: none; border-radius: 12px;
+            width: 48px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px; transition: transform .15s, box-shadow .15s;
+        }
+        .btn-send:hover { transform: translateY(-1px); box-shadow: 0 4px 15px var(--accent-glow); }
+        .btn-send:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <div class="header">
+        <div class="header-icon">🎓</div>
+        <div class="header-text">
+            <h1>CareerConnect AI</h1>
+            <p>Advisory Chatbot · Powered by Ollama (llama3)</p>
+        </div>
+        <div class="status-badge"><div class="status-dot"></div> Online</div>
+    </div>
+
+    <!-- Setup Panel -->
+    <div class="setup-panel">
+        <div class="field">
+            <label>Student ID</label>
+            <input type="text" id="studentId" placeholder="Seed data first or paste ID">
+        </div>
+        <div class="field">
+            <label>Drive ID (optional)</label>
+            <input type="text" id="driveId" placeholder="For eligibility / preparation queries">
+        </div>
+        <button class="btn-seed" onclick="seedData()">🌱 Seed Test Data</button>
+        <span class="seed-status" id="seedStatus"></span>
+    </div>
+
+    <!-- Chat Messages -->
+    <div class="chat-area" id="chatArea">
+        <div class="message bot">
+            👋 Hi! I'm <strong>CareerConnect AI</strong>, your advisory assistant for campus placements.<br><br>
+            Click <strong>Seed Test Data</strong> above to create a student and drive, then ask me anything!
+            <div class="meta">
+                <span class="badge">advisory</span>
+                <span>llama3</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="quick-actions">
+        <button class="quick-btn" onclick="sendQuick('What is the campus placement process?')">💡 Placement process</button>
+        <button class="quick-btn" onclick="sendQuick('Am I eligible for this drive?', true)">✅ Check eligibility</button>
+        <button class="quick-btn" onclick="sendQuick('How should I prepare for this role?', true)">📚 Preparation tips</button>
+        <button class="quick-btn" onclick="sendQuick('Summarize my profile')">👤 My profile</button>
+    </div>
+
+    <!-- Input Bar -->
+    <div class="input-bar">
+        <input type="text" id="msgInput" placeholder="Ask about placements, eligibility, preparation..." 
+               onkeydown="if(event.key==='Enter')sendMessage()">
+        <button class="btn-send" id="sendBtn" onclick="sendMessage()">➤</button>
+    </div>
+
+    <script>
+        const API = 'http://localhost:8080';
+
+        async function seedData() {
+            const status = document.getElementById('seedStatus');
+            status.textContent = 'Seeding...';
+            status.style.color = '#fbbf24';
+            try {
+                const company = await post('/api/companies', {
+                    name: 'TechCorp', sector: 'Technology', description: 'Leading tech firm'
+                });
+                const student = await post('/api/students', {
+                    name: 'Alice Sharma', email: 'alice' + Date.now() + '@example.com',
+                    programme: 'B.Tech', graduationYear: 2025, cgpa: 8.5,
+                    activeBacklogs: 0, skills: ['Java', 'Spring', 'SQL']
+                });
+                const drive = await post('/api/drives', {
+                    companyId: company.id, role: 'Software Engineer',
+                    location: 'Bangalore', packageAmount: 12.0,
+                    deadline: '2027-09-30', requiredSkills: ['Java', 'Spring'],
+                    minCgpa: 7.5, maxBacklogs: 1, allowedProgrammes: [], minGraduationYear: 2024
+                });
+                document.getElementById('studentId').value = student.id;
+                document.getElementById('driveId').value = drive.id;
+                status.textContent = '✓ Seeded — Student: ' + student.name;
+                status.style.color = '#4ade80';
+            } catch (e) {
+                status.textContent = '✗ ' + e.message;
+                status.style.color = '#f87171';
+            }
+        }
+
+        function sendQuick(msg, needsDrive) {
+            if (needsDrive && !document.getElementById('driveId').value) {
+                alert('Please seed data first or enter a Drive ID for this query.');
+                return;
+            }
+            document.getElementById('msgInput').value = msg;
+            sendMessage();
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('msgInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            const studentId = document.getElementById('studentId').value.trim();
+            if (!studentId) { alert('Please seed data or enter a Student ID first.'); return; }
+
+            input.value = '';
+            addMessage(msg, 'user');
+
+            const typing = showTyping();
+            document.getElementById('sendBtn').disabled = true;
+
+            const body = { studentId, message: msg };
+            const driveId = document.getElementById('driveId').value.trim();
+            if (driveId) body.driveId = driveId;
+
+            try {
+                const res = await post('/api/chat', body);
+                typing.remove();
+                addBotMessage(res.answer, res.model);
+            } catch (e) {
+                typing.remove();
+                addMessage('⚠ ' + e.message, 'error');
+            }
+            document.getElementById('sendBtn').disabled = false;
+        }
+
+        function addMessage(text, cls) {
+            const area = document.getElementById('chatArea');
+            const div = document.createElement('div');
+            div.className = 'message ' + cls;
+            div.textContent = text;
+            area.appendChild(div);
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function addBotMessage(text, model) {
+            const area = document.getElementById('chatArea');
+            const div = document.createElement('div');
+            div.className = 'message bot';
+            // Convert markdown-like **bold** and line breaks
+            let html = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                           .replace(/\n/g, '<br>');
+            div.innerHTML = html +
+                '<div class="meta"><span class="badge">advisory</span><span>' + model + '</span></div>';
+            area.appendChild(div);
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function showTyping() {
+            const area = document.getElementById('chatArea');
+            const div = document.createElement('div');
+            div.className = 'typing-indicator';
+            div.innerHTML = '<span></span><span></span><span></span>';
+            area.appendChild(div);
+            area.scrollTop = area.scrollHeight;
+            return div;
+        }
+
+        async function post(path, body) {
+            const res = await fetch(API + path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Request failed (' + res.status + ')');
+            return data;
+        }
+    </script>
+</body>
+</html>

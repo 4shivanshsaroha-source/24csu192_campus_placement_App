@@ -1,0 +1,5 @@
+This folder is reserved for the required screenshots:
+- successful-application.png
+- duplicate-application.png
+- chatbot-response.png
+- ollama-unavailable.png

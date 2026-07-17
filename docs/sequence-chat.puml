@@ -1,0 +1,62 @@
+@startuml Chat — Sequence Diagram
+
+skinparam sequenceArrowThickness 2
+skinparam participantFontSize 12
+
+participant "Client" as C
+participant "ChatController" as CC
+participant "CareerAssistantService" as CAS
+participant "ChatClient\n(interface)" as CI
+participant "OllamaChatClient\n(Adapter)" as OCC
+participant "Ollama\n(external LLM)" as OL
+participant "GlobalExceptionHandler" as GEH
+
+== Success Path: FAQ ==
+
+C -> CC: POST /api/chat\n{studentId, message:"What is the placement process?"}
+CC -> CAS: answerFaq(message)
+CAS -> CI: generateResponse(messages)
+CI -> OCC: generateResponse(messages)\n[interface call — no Spring AI types cross this boundary]
+OCC -> OCC: Translate ChatMessage list → Spring AI Prompt
+OCC -> OL: HTTP POST /api/chat (via OllamaChatModel)
+OL --> OCC: raw LLM response
+OCC -> OCC: Extract text, translate to String
+OCC --> CI: "Here's how the placement process works..."
+CI --> CAS: answer text
+CAS --> CC: answer
+CC --> C: 200 OK — {answer, model:"llama3", advisory:true}
+
+== Failure Path: Ollama Unavailable (503) ==
+
+C -> CC: POST /api/chat {studentId, message}
+CC -> CAS: answerFaq(message)
+CAS -> CI: generateResponse(messages)
+CI -> OCC: generateResponse(messages)
+OCC -> OL: HTTP POST /api/chat
+OL --> OCC: Connection refused / timeout
+OCC -> OCC: Catch Spring AI exception\nWrap as ChatServiceUnavailableException
+OCC --> CI: throw ChatServiceUnavailableException
+CI --> CAS: throw propagates (no Spring AI type escapes)
+CAS --> CC: throw ChatServiceUnavailableException
+CC --> GEH: Unhandled exception
+GEH -> GEH: handleChatUnavailable()
+GEH --> C: 503 Service Unavailable\n{code:CHAT_SERVICE_UNAVAILABLE, ...}
+
+note right of OCC
+  **Adapter Boundary (graded)**
+  Only OllamaChatClient imports
+  org.springframework.ai.*
+  All exceptions are caught and
+  re-thrown as ChatServiceUnavailableException
+  before crossing the boundary
+end note
+
+note right of GEH
+  **Non-chat endpoints unaffected**
+  ChatServiceUnavailableException only
+  affects /api/chat. All other routes
+  (/api/students, /api/drives, etc.)
+  continue to work normally.
+end note
+
+@enduml

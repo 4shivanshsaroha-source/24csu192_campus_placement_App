@@ -1,0 +1,60 @@
+@startuml Apply — Sequence Diagram
+
+skinparam sequenceArrowThickness 2
+skinparam participantFontSize 12
+
+participant "Client" as C
+participant "ApplicationController" as AC
+participant "ApplicationService" as AS
+participant "StudentRepository" as SR
+participant "DriveRepository" as DR
+participant "EligibilityPolicy\n(CompositeEligibilityPolicy)" as EP
+participant "ApplicationRepository" as AR
+
+== Success Path ==
+
+C -> AC: POST /api/drives/{driveId}/applications?studentId=...
+AC -> AS: submitApplication(studentId, driveId)
+AS -> SR: findById(studentId)
+SR --> AS: Student
+AS -> DR: findById(driveId)
+DR --> AS: PlacementDrive
+AS -> AS: Check drive.deadline >= today
+AS -> EP: evaluate(student, drive)
+EP --> AS: EligibilityResult{eligible=true}
+AS -> AR: existsByStudentIdAndDriveId(...)
+AR --> AS: false (no duplicate)
+AS -> AR: save(new Application{SUBMITTED})
+AR --> AS: Application
+AS --> AC: Application
+AC --> C: 201 Created — ApplicationResponse
+
+== Conflict Path: Duplicate Application ==
+
+C -> AC: POST /api/drives/{driveId}/applications?studentId=...
+AC -> AS: submitApplication(studentId, driveId)
+AS -> SR: findById(studentId)
+SR --> AS: Student
+AS -> DR: findById(driveId)
+DR --> AS: PlacementDrive
+AS -> EP: evaluate(student, drive)
+EP --> AS: EligibilityResult{eligible=true}
+AS -> AR: existsByStudentIdAndDriveId(...)
+AR --> AS: true (duplicate!)
+AS --> AC: throw DuplicateApplicationException
+AC --> C: 409 Conflict — {code: DUPLICATE_APPLICATION}
+
+== Ineligible Path ==
+
+C -> AC: POST /api/drives/{driveId}/applications?studentId=...
+AC -> AS: submitApplication(studentId, driveId)
+AS -> SR: findById(studentId)
+SR --> AS: Student
+AS -> DR: findById(driveId)
+DR --> AS: PlacementDrive
+AS -> EP: evaluate(student, drive)
+EP --> AS: EligibilityResult{eligible=false, reasons=[...]}
+AS --> AC: throw IneligibleStudentException
+AC --> C: 400 Bad Request — {code: INELIGIBLE_STUDENT, reasons}
+
+@enduml
